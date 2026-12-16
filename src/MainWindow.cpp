@@ -33,9 +33,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent),
  connect(connect_,&QPushButton::clicked,this,&MainWindow::startMirror);
  connect(disconnect_,&QPushButton::clicked,this,&MainWindow::stopMirror);
  connect(adb_,&QProcess::finished,this,&MainWindow::handleAdbFinished);
- connect(adb_,&QProcess::readyReadStandardOutput,this,[this]{appendLog(QString::fromLocal8Bit(adb_->readAllStandardOutput()).trimmed());});
  connect(adb_,&QProcess::readyReadStandardError,this,[this]{appendLog(QString::fromLocal8Bit(adb_->readAllStandardError()).trimmed());});
+ connect(adb_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError){appendLog("Ошибка запуска ADB: "+adb_->errorString()); status_->setText("ADB недоступен");});
  connect(mirror_,&QProcess::readyReadStandardError,this,[this]{appendLog(QString::fromLocal8Bit(mirror_->readAllStandardError()).trimmed());});
+ connect(mirror_,&QProcess::finished,this,[this](int,QProcess::ExitStatus){
+  connect_->setEnabled(true); disconnect_->setEnabled(false); status_->setText("Трансляция завершена");
+ });
+ connect(mirror_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError){appendLog("Ошибка scrcpy: "+mirror_->errorString());});
  connect(poll_,&QTimer::timeout,this,&MainWindow::refreshDevices); poll_->start(5000);
  disconnect_->setEnabled(false); refreshDevices();
 }
@@ -49,8 +53,6 @@ void MainWindow::refreshDevices() {
 void MainWindow::handleAdbFinished(int,QProcess::ExitStatus) {
  if(adb_->property("operation").toString()!="devices") return;
  const QString output=QString::fromLocal8Bit(adb_->readAllStandardOutput());
- const QString errors=QString::fromLocal8Bit(adb_->readAllStandardError());
- if(!errors.trimmed().isEmpty()) appendLog(errors.trimmed());
  const QString previous=devices_->currentData().toString(); devices_->clear();
  for(const QString &line:output.split('\n')) {
   const QString trimmed=line.trimmed(); if(!trimmed.endsWith("\tdevice")) continue;
@@ -58,7 +60,7 @@ void MainWindow::handleAdbFinished(int,QProcess::ExitStatus) {
  }
  const int oldIndex=devices_->findData(previous); if(oldIndex>=0) devices_->setCurrentIndex(oldIndex);
  status_->setText(devices_->count()?"Телефон найден":"Ожидание телефона");
- if(output.isEmpty()) appendLog("ADB не запустился. Установите Android Platform Tools и добавьте adb в PATH.");
+ if(output.isEmpty()) appendLog("ADB не вернул список устройств. Проверьте Android Platform Tools и USB-отладку.");
 }
 void MainWindow::startMirror() {
  if(mirror_->state()!=QProcess::NotRunning) return;

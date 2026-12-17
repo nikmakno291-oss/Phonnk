@@ -10,24 +10,33 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04]
+        include:
+          - os: windows-2022
+            platform: Windows
+          - os: ubuntu-24.04
+            platform: Linux
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build qt6-base-dev
-      - name: Install Qt on Windows
+      - name: Install Qt for MSVC
         if: runner.os == 'Windows'
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.7.3'
-      - name: Configure
+          arch: 'win64_msvc2019_64'
+      - name: Configure Windows
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - name: Configure Linux
+        if: runner.os == 'Linux'
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build --config Release
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
-          name: Phonnk-${{ runner.os }}
+          name: Phonnk-${{ matrix.platform }}
           path: build/
